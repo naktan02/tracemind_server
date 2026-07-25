@@ -40,6 +40,8 @@ from methods.adaptation.text_encoder_classifier.query_ssl_training import (
     train_classifier,
     train_query_ssl_classifier,
 )
+from methods.ssl.algorithms.multimatch.heads import MultiMatchMlpHeads
+from methods.ssl.algorithms.multimatch.multimatch import MultiMatchAlgorithm
 
 resolve_fixed_pseudo_label_diagnostic_threshold = (
     pld.resolve_fixed_pseudo_label_diagnostic_threshold
@@ -383,6 +385,18 @@ class _PostStepHookQuerySslAlgorithm(_CountingQuerySslAlgorithm):
         self.post_step_global_steps.append(int(step_context.global_step))
 
 
+class _EpochHookQuerySslAlgorithm(_CountingQuerySslAlgorithm):
+    algorithm_name = "epoch_hook"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.completed_epochs: list[int] = []
+
+    def after_epoch(self, *, model, epoch_index: int) -> None:
+        del model
+        self.completed_epochs.append(epoch_index)
+
+
 def _build_unlabeled_loader() -> DataLoader[dict[str, torch.Tensor]]:
     rows = [
         {
@@ -390,8 +404,9 @@ def _build_unlabeled_loader() -> DataLoader[dict[str, torch.Tensor]]:
             "weak_attention_mask": torch.tensor([1, 1]),
             "strong_input_ids": torch.tensor([2, 3]),
             "strong_attention_mask": torch.tensor([1, 1]),
+            "row_indices": torch.tensor(index),
         }
-        for _ in range(5)
+        for index in range(5)
     ]
     return DataLoader(rows, batch_size=1)
 
@@ -595,6 +610,69 @@ def test_query_ssl_training_runs_algorithm_post_optimizer_step_hook() -> None:
     assert algorithm.model_configured is True
     assert algorithm.post_step_global_steps == [1, 2]
     assert len(algorithm.post_step_weight_norms) == 2
+
+
+def test_query_ssl_training_runs_algorithm_epoch_hook() -> None:
+    torch.manual_seed(7)
+    model = PeftTextEncoderWithLinearHead(
+        backbone=_TinyBackbone(),
+        hidden_size=3,
+        num_labels=2,
+        classifier_dropout=0.0,
+    )
+    algorithm = _EpochHookQuerySslAlgorithm()
+
+    train_query_ssl_classifier(
+        model=model,
+        train_loader=_build_loader(),
+        unlabeled_loader=_build_unlabeled_loader(),
+        selection_loader=_build_loader(),
+        categories=["anxiety", "normal"],
+        device="cpu",
+        epochs=2,
+        max_train_steps=2,
+        learning_rate=0.01,
+        classifier_learning_rate=0.01,
+        weight_decay=0.0,
+        max_grad_norm=1.0,
+        log_every_steps=0,
+        algorithm=algorithm,
+    )
+
+    assert algorithm.completed_epochs == [1, 2]
+
+
+def test_query_ssl_training_runs_multimatch_with_peft_classifier() -> None:
+    torch.manual_seed(7)
+    model = PeftTextEncoderWithLinearHead(
+        backbone=_TinyBackbone(),
+        hidden_size=3,
+        num_labels=2,
+        classifier_dropout=0.0,
+    )
+    algorithm = MultiMatchAlgorithm(ema_p=0.5)
+
+    trained, history, _ = train_query_ssl_classifier(
+        model=model,
+        train_loader=_build_loader(),
+        unlabeled_loader=_build_unlabeled_loader(),
+        selection_loader=_build_loader(),
+        categories=["anxiety", "normal"],
+        device="cpu",
+        epochs=2,
+        max_train_steps=2,
+        learning_rate=0.01,
+        classifier_learning_rate=0.01,
+        weight_decay=0.0,
+        max_grad_norm=1.0,
+        log_every_steps=0,
+        algorithm=algorithm,
+    )
+
+    assert isinstance(trained.classifier, MultiMatchMlpHeads)
+    assert [record["epoch"] for record in history] == [1, 2]
+    assert algorithm.apm_cutoff is not None
+    assert algorithm.apm_cutoff.shape == (3, 2)
 
 
 def test_query_ssl_training_updates_algorithm_auxiliary_module() -> None:

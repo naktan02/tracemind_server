@@ -15,6 +15,11 @@ from torch.utils.data import DataLoader
 from methods.adaptation.text_encoder_classifier.classifier_head_tensor_artifact import (
     load_classifier_head_state_tensor_artifact,
 )
+from methods.ssl.algorithms.multimatch.artifact import (
+    MULTIMATCH_MLP_HEAD_ARTIFACT_KIND,
+    load_multimatch_mlp_heads_artifact,
+)
+from methods.ssl.algorithms.multimatch.heads import MultiMatchMlpHeads
 from scripts.support.query_ssl_text_encoder.io.artifacts import write_run_artifacts
 from scripts.support.query_ssl_text_encoder.io.full_text_encoder_artifacts import (
     write_full_text_encoder_run_artifacts,
@@ -237,6 +242,53 @@ def test_write_run_artifacts_writes_projection_artifacts(tmp_path: Path) -> None
     assert final_projection["row_count"] == 2
     assert Path(final_projection["points_jsonl"]).exists()
     assert Path(final_projection["figure_png"]).exists()
+
+
+def test_write_run_artifacts_writes_multimatch_mlp_ensemble_artifact(
+    tmp_path: Path,
+) -> None:
+    cfg = SimpleNamespace(
+        output_dir=tmp_path / "runs",
+        train_jsonl=tmp_path / "train.jsonl",
+        selection_set="validation",
+        seed=7,
+        epochs=1,
+        train_batch_size=2,
+        eval_batch_size=2,
+        learning_rate=0.001,
+        classifier_learning_rate=0.002,
+        weight_decay=0.01,
+        max_grad_norm=1.0,
+    )
+    model = SimpleNamespace(
+        backbone=_DummySaver("backbone.txt"),
+        classifier=MultiMatchMlpHeads(hidden_size=3, num_classes=2),
+    )
+
+    outputs = write_run_artifacts(
+        cfg=cfg,
+        trainer_version="run-multimatch",
+        created_at=datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc),
+        model=model,
+        tokenizer=_DummySaver("tokenizer.txt"),
+        categories=["alpha", "beta"],
+        eval_set_map={"validation": tmp_path / "validation.jsonl"},
+        training_device="cpu",
+        backbone_summary={"name": "dummy-backbone"},
+        history=[],
+        best_selection_report={"macro_f1": 1.0},
+        final_selection_report=None,
+        results={"validation": {"accuracy_top_1": 1.0}},
+    )
+
+    classifier_path = Path(outputs["classifier_path"])
+    manifest = json.loads(Path(outputs["manifest"]).read_text(encoding="utf-8"))
+    artifact = load_multimatch_mlp_heads_artifact(classifier_path)
+
+    assert classifier_path.name == "multimatch_mlp_heads.safetensors"
+    assert manifest["classifier_artifact"]["kind"] == MULTIMATCH_MLP_HEAD_ARTIFACT_KIND
+    assert artifact.classifier.num_heads == 3
+    assert artifact.label_schema == ("alpha", "beta")
 
 
 def test_write_full_text_encoder_run_artifacts_writes_model_manifest_and_report(

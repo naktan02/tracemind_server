@@ -36,6 +36,10 @@ from methods.adaptation.text_encoder_classifier.projection import (
     collect_pooled_classifier_features,
     reduce_features_2d,
 )
+from methods.ssl.algorithms.multimatch.artifact import (
+    MULTIMATCH_MLP_HEAD_ARTIFACT_KIND,
+    load_multimatch_mlp_heads_artifact,
+)
 from scripts.runtime_adapters.embedding_runtime import resolve_runtime_device_name
 from shared.src.contracts.labeled_query_row_contracts import load_labeled_query_rows
 
@@ -58,6 +62,7 @@ class RunManifest:
     categories: tuple[str, ...]
     eval_sets: dict[str, Path]
     classifier_path: Path
+    classifier_artifact_kind: str
     adapter_dir: Path | None
     model_dir: Path | None
     backbone: dict[str, Any]
@@ -467,6 +472,7 @@ def _load_run_manifest(spec: RunSpec) -> RunManifest:
         field_name="manifest.classifier_path",
         report_path=spec.report_path,
     )
+    classifier_artifact_kind = _classifier_artifact_kind(manifest)
     adapter_dir = _optional_existing_path(manifest.get("adapter_dir"))
     model_dir = _optional_existing_path(manifest.get("model_dir"))
     if adapter_dir is None and model_dir is None:
@@ -490,6 +496,7 @@ def _load_run_manifest(spec: RunSpec) -> RunManifest:
             str(name): Path(str(path)) for name, path in eval_sets_payload.items()
         },
         classifier_path=classifier_path,
+        classifier_artifact_kind=classifier_artifact_kind,
         adapter_dir=adapter_dir,
         model_dir=model_dir,
         backbone=dict(backbone),
@@ -542,11 +549,7 @@ def _load_peft_text_encoder_model(
         num_labels=len(manifest.categories),
         classifier_dropout=0.0,
     ).to(device)
-    load_classifier_head_state_if_configured(
-        model=model,
-        categories=list(manifest.categories),
-        classifier_path=manifest.classifier_path,
-    )
+    _load_manifest_classifier_artifact(model=model, manifest=manifest, device=device)
     model.eval()
     return model, tokenizer
 
@@ -576,13 +579,52 @@ def _load_full_text_encoder_model(
         num_labels=len(manifest.categories),
         classifier_dropout=0.0,
     ).to(device)
-    load_classifier_head_state_if_configured(
-        model=model,
-        categories=list(manifest.categories),
-        classifier_path=manifest.classifier_path,
-    )
+    _load_manifest_classifier_artifact(model=model, manifest=manifest, device=device)
     model.eval()
     return model, tokenizer
+
+
+def _classifier_artifact_kind(manifest: dict[str, Any]) -> str:
+    artifact = manifest.get("classifier_artifact")
+    if artifact is None:
+        return "linear_classifier_head.v1"
+    if not isinstance(artifact, dict):
+        raise ValueError("manifest.classifier_artifact must be an object.")
+    kind = str(artifact.get("kind") or "").strip()
+    if not kind:
+        raise ValueError("manifest.classifier_artifact.kind is required.")
+    declared_path = str(artifact.get("path") or "").strip()
+    if declared_path and declared_path != str(manifest.get("classifier_path") or ""):
+        raise ValueError(
+            "manifest.classifier_artifact.path must match manifest.classifier_path."
+        )
+    return kind
+
+
+def _load_manifest_classifier_artifact(
+    *,
+    model: TextEncoderWithLinearHead,
+    manifest: RunManifest,
+    device: str,
+) -> None:
+    if manifest.classifier_artifact_kind == "linear_classifier_head.v1":
+        load_classifier_head_state_if_configured(
+            model=model,
+            categories=list(manifest.categories),
+            classifier_path=manifest.classifier_path,
+        )
+        return
+    if manifest.classifier_artifact_kind != MULTIMATCH_MLP_HEAD_ARTIFACT_KIND:
+        raise ValueError(
+            "Unsupported classifier artifact kind for projection: "
+            f"{manifest.classifier_artifact_kind!r}."
+        )
+    artifact = load_multimatch_mlp_heads_artifact(manifest.classifier_path)
+    if artifact.label_schema != manifest.categories:
+        raise ValueError("MultiMatch artifact categories do not match the manifest.")
+    if artifact.classifier.in_features != model.classifier.in_features:
+        raise ValueError("MultiMatch artifact hidden_size does not match the backbone.")
+    model.classifier = artifact.classifier.to(device)
 
 
 def _load_tokenizer_for_artifact(

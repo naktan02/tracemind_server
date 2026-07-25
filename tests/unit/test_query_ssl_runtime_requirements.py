@@ -88,6 +88,13 @@ def test_builtin_descriptors_expose_current_runtime_capabilities() -> None:
                 QUERY_SSL_ALGORITHM_STATE_FEATURE_QUEUE,
             }
         ),
+        "multimatch": frozenset(
+            {
+                QUERY_SSL_ALGORITHM_STATE_ADAPTIVE_THRESHOLD,
+                QUERY_SSL_ALGORITHM_STATE_DATASET_STATE,
+                QUERY_SSL_ALGORITHM_STATE_STEP_COUNTER,
+            }
+        ),
         "uda": frozenset({QUERY_SSL_ALGORITHM_STATE_STEP_COUNTER}),
         "comatch": frozenset(
             {
@@ -115,6 +122,7 @@ def test_builtin_descriptors_expose_current_runtime_capabilities() -> None:
         "mixmatch": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG,
         "remixmatch": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG_PAIR,
         "simmatch": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG,
+        "multimatch": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG,
         "uda": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG,
         "comatch": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG_PAIR,
         "softmatch": QUERY_SSL_BATCH_SURFACE_WEAK_STRONG,
@@ -126,7 +134,13 @@ def test_builtin_descriptors_expose_current_runtime_capabilities() -> None:
 
         assert requirements.batch_surface == expected_batch_surfaces[algorithm_name]
         expected_model_outputs = frozenset({QUERY_SSL_MODEL_OUTPUT_LOGITS})
-        if algorithm_name in {"comatch", "mixmatch", "remixmatch", "simmatch"}:
+        if algorithm_name in {
+            "comatch",
+            "mixmatch",
+            "remixmatch",
+            "simmatch",
+            "multimatch",
+        }:
             expected_model_outputs = frozenset(
                 {
                     QUERY_SSL_MODEL_OUTPUT_LOGITS,

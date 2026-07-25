@@ -23,7 +23,7 @@ from scripts.support.query_ssl_text_encoder.io.manifest_builder import (
     build_query_text_encoder_run_manifest,
 )
 from scripts.support.query_ssl_text_encoder.io.model_artifact_exporter import (
-    save_classifier_head_artifact,
+    export_classifier_artifact,
 )
 from scripts.support.query_ssl_text_encoder.result_utils import (
     merge_results_with_best_and_final,
@@ -93,11 +93,13 @@ def write_full_text_encoder_run_artifacts(
     paths.ensure_directories()
     model.backbone.save_pretrained(paths.model_output_dir)
     tokenizer.save_pretrained(paths.model_output_dir)
-    save_classifier_head_artifact(
+    classifier_artifact = export_classifier_artifact(
         model=model,
         categories=categories,
-        classifier_path=paths.classifier_path,
+        classifier_output_dir=paths.classifier_output_dir,
+        linear_classifier_path=paths.classifier_path,
     )
+    paths = replace(paths, classifier_path=classifier_artifact.path)
     projection_artifacts = write_query_text_encoder_projection_artifacts(
         model=model,
         eval_loaders=_checkpoint_eval_loaders(
@@ -117,6 +119,7 @@ def write_full_text_encoder_run_artifacts(
         "best": {
             "model_dir": str(paths.model_output_dir),
             "classifier_path": str(paths.classifier_path),
+            "classifier_artifact": classifier_artifact.to_manifest(),
             "projection_artifacts": projection_artifacts,
         }
     }
@@ -126,10 +129,15 @@ def write_full_text_encoder_run_artifacts(
         with _loaded_model_state(model, final_model_state_dict):
             model.backbone.save_pretrained(final_paths.model_output_dir)
             tokenizer.save_pretrained(final_paths.model_output_dir)
-            save_classifier_head_artifact(
+            final_classifier_artifact = export_classifier_artifact(
                 model=model,
                 categories=categories,
-                classifier_path=final_paths.classifier_path,
+                classifier_output_dir=final_paths.classifier_output_dir,
+                linear_classifier_path=final_paths.classifier_path,
+            )
+            final_paths = replace(
+                final_paths,
+                classifier_path=final_classifier_artifact.path,
             )
             final_projection_artifacts = write_query_text_encoder_projection_artifacts(
                 model=model,
@@ -149,6 +157,7 @@ def write_full_text_encoder_run_artifacts(
         checkpoint_artifacts["final"] = {
             "model_dir": str(final_paths.model_output_dir),
             "classifier_path": str(final_paths.classifier_path),
+            "classifier_artifact": final_classifier_artifact.to_manifest(),
             "projection_artifacts": final_projection_artifacts,
         }
     final_results = merge_results_with_best_and_final(
@@ -162,6 +171,7 @@ def write_full_text_encoder_run_artifacts(
         include_selection_set_result=False,
     )
     effective_extra_manifest = dict(extra_manifest or {})
+    effective_extra_manifest["classifier_artifact"] = classifier_artifact.to_manifest()
     effective_extra_manifest["checkpoint_artifacts"] = checkpoint_artifacts
     if projection_artifacts is not None:
         effective_extra_manifest["projection_artifacts"] = projection_artifacts

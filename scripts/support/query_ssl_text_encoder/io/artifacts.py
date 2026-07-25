@@ -56,12 +56,13 @@ def write_run_artifacts(
         created_at=created_at,
     )
     paths.ensure_directories()
-    QueryPeftModelArtifactExporter().export(
+    classifier_artifact = QueryPeftModelArtifactExporter().export(
         model=model,
         tokenizer=tokenizer,
         categories=categories,
         paths=paths,
     )
+    paths = replace(paths, classifier_path=classifier_artifact.path)
     projection_artifacts = write_query_peft_projection_artifacts(
         model=model,
         eval_loaders=_checkpoint_eval_loaders(
@@ -78,6 +79,7 @@ def write_run_artifacts(
         "best": {
             "adapter_dir": str(paths.adapter_output_dir),
             "classifier_path": str(paths.classifier_path),
+            "classifier_artifact": classifier_artifact.to_manifest(),
             "projection_artifacts": projection_artifacts,
         }
     }
@@ -86,11 +88,15 @@ def write_run_artifacts(
     if final_model_state_dict is not None:
         final_paths.ensure_directories()
         with _loaded_model_state(model, final_model_state_dict):
-            QueryPeftModelArtifactExporter().export(
+            final_classifier_artifact = QueryPeftModelArtifactExporter().export(
                 model=model,
                 tokenizer=tokenizer,
                 categories=categories,
                 paths=final_paths,
+            )
+            final_paths = replace(
+                final_paths,
+                classifier_path=final_classifier_artifact.path,
             )
             final_projection_artifacts = write_query_peft_projection_artifacts(
                 model=model,
@@ -107,6 +113,7 @@ def write_run_artifacts(
         checkpoint_artifacts["final"] = {
             "adapter_dir": str(final_paths.adapter_output_dir),
             "classifier_path": str(final_paths.classifier_path),
+            "classifier_artifact": final_classifier_artifact.to_manifest(),
             "projection_artifacts": final_projection_artifacts,
         }
     final_results = merge_results_with_best_and_final(
@@ -120,6 +127,7 @@ def write_run_artifacts(
         include_selection_set_result=False,
     )
     effective_extra_manifest = dict(extra_manifest or {})
+    effective_extra_manifest["classifier_artifact"] = classifier_artifact.to_manifest()
     effective_extra_manifest["checkpoint_artifacts"] = checkpoint_artifacts
     if projection_artifacts is not None:
         effective_extra_manifest["projection_artifacts"] = projection_artifacts

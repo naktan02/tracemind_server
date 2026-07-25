@@ -21,6 +21,7 @@ ReMixMatch 같은 SSL objective 구현을 method-specific module로 둔다.
 | SoftMatch | `softmatch/` | distribution alignment + truncated Gaussian sample weighting |
 | CoMatch | `comatch/` | feature/probability memory bank와 graph-style smoothing |
 | SimMatch | `simmatch/` | projection head, labeled feature bank, similarity consistency |
+| MultiMatch | `multimatch/` | three independent MLP heads, APM pseudo-margin, agreement-weighted consistency |
 | MixMatch | `mixmatch/` | sharpening + manifold MixUp + soft CE/MSE |
 | ReMixMatch | `remixmatch/` | distribution alignment + MixUp + additional strong-view CE |
 

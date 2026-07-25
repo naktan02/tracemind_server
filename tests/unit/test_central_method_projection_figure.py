@@ -3,15 +3,25 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import torch
 from PIL import Image
+from torch import nn
 
 from methods.adaptation.text_encoder_classifier.projection import reduce_features_2d
+from methods.ssl.algorithms.multimatch.artifact import (
+    MULTIMATCH_MLP_HEAD_ARTIFACT_KIND,
+    save_multimatch_mlp_heads_artifact,
+)
+from methods.ssl.algorithms.multimatch.heads import MultiMatchMlpHeads
 from scripts.experiments.central.ssl_control.build_method_projection_figure import (
     MethodFeatureSet,
+    RunManifest,
     _collect_run_specs_from_dir,
+    _load_manifest_classifier_artifact,
     collect_run_specs,
     draw_method_figure,
     parse_run_specs,
@@ -19,6 +29,38 @@ from scripts.experiments.central.ssl_control.build_method_projection_figure impo
     select_row_indices,
     write_split_projection_artifacts,
 )
+
+
+def test_projection_loader_restores_multimatch_mlp_classifier(tmp_path: Path) -> None:
+    classifier = MultiMatchMlpHeads(hidden_size=3, num_classes=2)
+    artifact_path = tmp_path / "multimatch_mlp_heads.safetensors"
+    save_multimatch_mlp_heads_artifact(
+        path=artifact_path,
+        classifier=classifier,
+        label_schema=["anxiety", "normal"],
+    )
+    model = SimpleNamespace(classifier=nn.Linear(3, 2))
+    manifest = RunManifest(
+        label="multimatch",
+        report_path=tmp_path / "report.json",
+        trainer_version="multimatch-test",
+        categories=("anxiety", "normal"),
+        eval_sets={},
+        classifier_path=artifact_path,
+        classifier_artifact_kind=MULTIMATCH_MLP_HEAD_ARTIFACT_KIND,
+        adapter_dir=None,
+        model_dir=tmp_path,
+        backbone={},
+        schema_version="central_peft_classifier_eval.v1",
+    )
+
+    _load_manifest_classifier_artifact(model=model, manifest=manifest, device="cpu")
+
+    assert isinstance(model.classifier, MultiMatchMlpHeads)
+    assert torch.allclose(
+        model.classifier(torch.ones((1, 3))),
+        classifier(torch.ones((1, 3))),
+    )
 
 
 def test_parse_run_specs_requires_label_and_existing_report(tmp_path: Path) -> None:

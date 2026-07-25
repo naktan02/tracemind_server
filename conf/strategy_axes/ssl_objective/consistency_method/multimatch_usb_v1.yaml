@@ -1,0 +1,15 @@
+# @package query_ssl_method
+
+name: multimatch_usb_v1
+algorithm_name: multimatch
+ema_p: 0.999
+apm_smoothness: 0.997
+apm_percentile: 0.05
+disagreement_weight: 3.0
+lambda_u: 3.0
+supervised_loss_weight: 1.0
+no_low: true
+use_quantile: false
+clip_thresh: false
+unlabeled_batch_size: ${train_batch_size}
+require_multiview: true

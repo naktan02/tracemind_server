@@ -1002,6 +1002,25 @@ def test_run_query_ssl_control_supports_simmatch_method_override() -> None:
     assert cfg.query_ssl_method.require_multiview is True
 
 
+def test_run_query_ssl_control_supports_multimatch_method_override() -> None:
+    with initialize_config_module(version_base=None, config_module="conf"):
+        cfg = compose(
+            config_name="entrypoints/central/ssl_control/run_query_ssl_control",
+            overrides=[
+                "strategy_axes/ssl_objective/consistency_method=multimatch_usb_v1",
+                "query_ssl_method.disagreement_weight=2.0",
+                "query_ssl_method.unlabeled_batch_size=8",
+            ],
+        )
+
+    assert cfg.query_ssl_method.name == "multimatch_usb_v1"
+    assert cfg.query_ssl_method.algorithm_name == "multimatch"
+    assert cfg.query_ssl_method.lambda_u == 3.0
+    assert cfg.query_ssl_method.no_low is True
+    assert cfg.query_ssl_method.disagreement_weight == 2.0
+    assert cfg.query_ssl_method.require_multiview is True
+
+
 def test_run_query_ssl_control_supports_mixmatch_method_override() -> None:
     with initialize_config_module(version_base=None, config_module="conf"):
         cfg = compose(

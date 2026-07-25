@@ -173,3 +173,16 @@ def after_query_ssl_optimizer_step(
     after_optimizer_step = getattr(algorithm, "after_optimizer_step", None)
     if callable(after_optimizer_step):
         after_optimizer_step(model=model, step_context=step_context)
+
+
+def after_query_ssl_epoch(
+    algorithm: QuerySslAlgorithm,
+    *,
+    model: TextBatchClassifier,
+    epoch_index: int,
+) -> None:
+    """epoch 경계에서 필요한 algorithm-local state 갱신을 실행한다."""
+
+    after_epoch = getattr(algorithm, "after_epoch", None)
+    if callable(after_epoch):
+        after_epoch(model=model, epoch_index=epoch_index)

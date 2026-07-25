@@ -46,6 +46,7 @@ from methods.ssl.base import (
     QuerySslStepResult,
 )
 from methods.ssl.runtime.lifecycle import (
+    after_query_ssl_epoch,
     after_query_ssl_optimizer_step,
     compute_query_ssl_algorithm_step,
     configure_query_ssl_algorithm_batching,
@@ -375,6 +376,11 @@ def train_query_ssl_classifier(
                     flush=True,
                 )
 
+        after_query_ssl_epoch(
+            algorithm,
+            model=model,
+            epoch_index=epoch,
+        )
         return SelectionTrackedEpochResult(
             train_loss_total=step_total_loss_sum,
             train_loss_denominator=step_count,
